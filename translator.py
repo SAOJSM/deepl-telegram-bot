@@ -1,29 +1,37 @@
 """
-DeepL 翻譯服務封裝模組 (translator.py)
-整合官方 deepl SDK，處理翻譯請求、語言代碼、用量統計、每月額度保護與長文字分割。
+翻譯服務封裝模組 (translator.py)
+整合 DeepL 官方 SDK 與 Google Translate API (支援官方 Cloud API 與免金鑰 Web 雙模式)，
+提供統一的多引擎翻譯介面、語言代碼適配、額度統計、安全保護與長文切分。
 """
 
+import html
 import time
 import logging
 from typing import Optional, Tuple, List
+import requests
 import deepl
 from config_manager import Config
 
 logger = logging.getLogger(__name__)
 
+
 class DeepLTranslator:
+    """DeepL 翻譯器封裝"""
     def __init__(self, config: Config):
         self.config = config
         self.cached_count: int = 0
         self.cached_limit: int = 500000
         self.last_usage_sync: float = 0.0
         self.sync_interval: float = 60.0  # 每 60 秒同步一次官方 API 最新用量
+        self.is_ready: bool = False
         self._init_translator()
-        # 啟動時先同步一次用量
-        self.sync_usage(force=True)
 
     def _init_translator(self):
         """初始化 DeepL Translator 實例"""
+        if not self.config.deepl_api_key:
+            logger.warning("未設定 DeepL API Key，DeepL 引擎暫不可用。")
+            return
+
         kwargs = {}
         if self.config.deepl_server_url:
             kwargs["server_url"] = self.config.deepl_server_url
@@ -33,13 +41,19 @@ class DeepLTranslator:
                 auth_key=self.config.deepl_api_key,
                 **kwargs
             )
+            self.is_ready = True
             logger.info("DeepL Translator 實例初始化成功。")
+            # 啟動時先同步一次用量
+            self.sync_usage(force=True)
         except Exception as e:
             logger.error(f"初始化 DeepL Translator 失敗: {e}")
-            raise
+            self.is_ready = False
 
     def sync_usage(self, force: bool = False):
         """與 DeepL 官方伺服器同步目前帳單週期的使用量 (此 API 完全免費不扣字數)"""
+        if not self.is_ready:
+            return
+
         now = time.time()
         if not force and (now - self.last_usage_sync < self.sync_interval):
             return
@@ -60,6 +74,9 @@ class DeepLTranslator:
         檢查額度是否允許本次翻譯。
         回傳: (是否允許翻譯, 停止原因訊息, 預警提示文字)
         """
+        if not self.is_ready:
+            return False, "❌ DeepL 引擎未就緒，請檢查 config.ini 中的 API Key 設定。", None
+
         # 定期同步官方最新數據
         self.sync_usage()
 
@@ -68,13 +85,13 @@ class DeepLTranslator:
             effective_limit = self.config.monthly_limit
             if (self.cached_count + text_len) > effective_limit:
                 reason = (
-                    f"🛑 **已觸發每月安全上限保護，暫停翻譯！**\n\n"
+                    f"🛑 **已觸發每月安全上限保護，暫停 DeepL 翻譯！**\n\n"
                     f"• 當前已使用：`{self.cached_count:,}` 字\n"
                     f"• 本次欲翻譯：`{text_len:,}` 字\n"
                     f"• 安全停止線：`{effective_limit:,}` 字\n"
                     f"• 官方總上限：`{self.cached_limit:,}` 字\n\n"
-                    f"💡 為保留字數緩衝，系統已自動攔截請求。"
-                    f"如需繼續使用，可在伺服器 `config.ini` 調高 `monthly_limit` 並重啟服務。"
+                    f"💡 為保留字數緩衝，系統已自動攔截請求。\n"
+                    f"如需繼續翻譯，可輸入 /engine 切換為 **Google 翻譯**，或在伺服器 `config.ini` 調高 `monthly_limit` 並重啟服務。"
                 )
                 return False, reason, None
 
@@ -83,7 +100,7 @@ class DeepLTranslator:
             reason = (
                 f"⚠️ **DeepL 官方每月額度已耗盡！**\n"
                 f"• 已使用：`{self.cached_count:,}` / `{self.cached_limit:,}` 字\n\n"
-                f"請等待下個帳單週期自動重置，或至 DeepL 官網升級方案。"
+                f"請輸入 /engine 切換至 **Google 翻譯** 繼續使用，或等待下個帳單週期自動重置。"
             )
             return False, reason, None
 
@@ -92,7 +109,7 @@ class DeepLTranslator:
         if self.config.warning_percent > 0 and self.cached_limit:
             pct = (self.cached_count / self.cached_limit) * 100
             if pct >= self.config.warning_percent:
-                warning_note = f"⚠️ [用量提醒：已達 {pct:.1f}% ({self.cached_count:,}/{self.cached_limit:,} 字)]"
+                warning_note = f"⚠️ [DeepL 用量提醒：已達 {pct:.1f}% ({self.cached_count:,}/{self.cached_limit:,} 字)]"
 
         return True, None, warning_note
 
@@ -103,6 +120,9 @@ class DeepLTranslator:
         """
         if not text or not text.strip():
             return "", None
+
+        if not self.is_ready:
+            raise RuntimeError("DeepL 引擎未就緒，請檢查 config.ini")
 
         # 呼叫 DeepL API 進行翻譯
         result = self.translator.translate_text(
@@ -123,6 +143,9 @@ class DeepLTranslator:
         """
         查詢 DeepL API 目前的額度使用情況與保護狀態
         """
+        if not self.is_ready:
+            return "❌ DeepL 未啟用或 API Key 未設定。"
+
         try:
             if force_refresh:
                 self.sync_usage(force=True)
@@ -139,18 +162,18 @@ class DeepLTranslator:
                 )
 
             return (
-                f"📊 **DeepL 字數額度使用情況**\n"
+                f"💎 **DeepL 翻譯用量與狀態**\n"
                 f"• 當月已使用：`{self.cached_count:,}` 字\n"
                 f"• 官方總額度：{limit_str}\n"
                 f"• 目前使用率：`{pct:.2f}%`\n"
                 f"{safe_limit_info}"
-                f"\nℹ️ *DeepL 伺服器會於每月的註冊帳單週期自動重置，無需手動重置。*"
+                f"ℹ️ *DeepL 額度由官方每月週期自動重置*"
             )
         except deepl.AuthorizationException:
             return "❌ DeepL API Key 無效，請檢查 config.ini 設定。"
         except Exception as e:
             logger.error(f"查詢 DeepL 用量失敗: {e}")
-            return f"❌ 查詢額度失敗: {str(e)}"
+            return f"❌ 查詢 DeepL 額度失敗: {str(e)}"
 
     @staticmethod
     def split_message(text: str, max_length: int = 4000) -> List[str]:
@@ -190,3 +213,199 @@ class DeepLTranslator:
             chunks.append("\n".join(current_chunk))
 
         return chunks
+
+
+class GoogleTranslator:
+    """
+    Google 翻譯器封裝
+    支援官方 Google Cloud Translation API (v2) 與免金鑰 Web 翻譯雙模式
+    """
+    def __init__(self, config: Config):
+        self.config = config
+        self.api_key: str = config.google_api_key.strip()
+        self.is_official_api: bool = bool(self.api_key)
+        self.cached_count: int = 0
+        self.session = requests.Session()
+        self.session.headers.update({
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        })
+        logger.info(
+            f"Google Translator 初始化完成。運作模式: "
+            f"{'官方 Google Cloud Translation API' if self.is_official_api else '免金鑰 Web 翻譯模式'}"
+        )
+
+    @staticmethod
+    def to_google_target_lang(lang: str) -> str:
+        """轉換為 Google 翻譯相容的目標語言代碼"""
+        t = (lang or "ZH-HANT").strip().upper()
+        if t in ("ZH-HANT", "ZH-TW", "ZH-HK"):
+            return "zh-TW"
+        if t in ("ZH-HANS", "ZH-CN", "ZH"):
+            return "zh-CN"
+        if t.startswith("EN"):
+            return "en"
+        return t.lower()
+
+    @staticmethod
+    def to_google_source_lang(lang: Optional[str]) -> Optional[str]:
+        """轉換為 Google 翻譯相容的源語言代碼 (None 表示 auto)"""
+        if not lang or lang.strip().upper() in ("AUTO", "NONE", ""):
+            return None
+        s = lang.strip().upper()
+        if s in ("ZH-HANT", "ZH-TW", "ZH-HK"):
+            return "zh-TW"
+        if s in ("ZH-HANS", "ZH-CN", "ZH"):
+            return "zh-CN"
+        if s.startswith("EN"):
+            return "en"
+        return s.lower()
+
+    def translate(self, text: str) -> Tuple[str, Optional[str]]:
+        """執行 Google 翻譯"""
+        if not text or not text.strip():
+            return "", None
+
+        if self.is_official_api:
+            return self._translate_official(text)
+        else:
+            return self._translate_web(text)
+
+    def _translate_official(self, text: str) -> Tuple[str, Optional[str]]:
+        """使用官方 Google Cloud Translation API v2"""
+        url = "https://translation.googleapis.com/language/translate/v2"
+        target = self.to_google_target_lang(self.config.target_lang)
+        payload = {
+            "q": [text],
+            "target": target,
+            "format": "text"
+        }
+        source = self.to_google_source_lang(self.config.source_lang)
+        if source:
+            payload["source"] = source
+
+        headers = {
+            "X-goog-api-key": self.api_key,
+            "Content-Type": "application/json"
+        }
+
+        resp = self.session.post(url, json=payload, headers=headers, timeout=15)
+        if resp.status_code != 200:
+            error_msg = resp.text
+            try:
+                err_json = resp.json()
+                error_msg = err_json.get("error", {}).get("message", resp.text)
+            except Exception:
+                pass
+            raise RuntimeError(f"Google Cloud Translation API 錯誤 (HTTP {resp.status_code}): {error_msg}")
+
+        data = resp.json().get("data", {})
+        translations = data.get("translations", [])
+        if not translations:
+            return "", None
+
+        item = translations[0]
+        translated = html.unescape(item.get("translatedText", ""))
+        detected = item.get("detectedSourceLanguage")
+        self.cached_count += len(text)
+        return translated, (detected.upper() if detected else None)
+
+    def _translate_web(self, text: str) -> Tuple[str, Optional[str]]:
+        """使用免金鑰 Web 翻譯端點"""
+        url = "https://translate.googleapis.com/translate_a/single"
+        target = self.to_google_target_lang(self.config.target_lang)
+        source = self.to_google_source_lang(self.config.source_lang) or "auto"
+        params = {
+            "client": "gtx",
+            "sl": source,
+            "tl": target,
+            "dt": "t"
+        }
+        data = {"q": text}
+
+        resp = self.session.post(url, params=params, data=data, timeout=15)
+        if resp.status_code != 200:
+            raise RuntimeError(f"Google 翻譯 Web 服務異常 (HTTP {resp.status_code})")
+
+        res = resp.json()
+        if not res or not res[0]:
+            return "", None
+
+        translated = html.unescape("".join([chunk[0] for chunk in res[0] if chunk and chunk[0]]))
+        detected = res[2] if len(res) > 2 and res[2] else None
+        self.cached_count += len(text)
+        return translated, (detected.upper() if detected else None)
+
+    def check_quota(self, text_len: int) -> Tuple[bool, Optional[str], Optional[str]]:
+        """檢查 Google 翻譯是否允許翻譯 (支援與 config.ini 安全線整合)"""
+        if self.config.monthly_limit > 0 and (self.cached_count + text_len) > self.config.monthly_limit:
+            reason = (
+                f"🛑 **已觸發每月安全上限保護，暫停 Google 翻譯！**\n\n"
+                f"• Google 累計已翻譯：`{self.cached_count:,}` 字\n"
+                f"• 本次欲翻譯：`{text_len:,}` 字\n"
+                f"• 安全停止線：`{self.config.monthly_limit:,}` 字\n\n"
+                f"💡 如需繼續翻譯，可在 `config.ini` 調高 `monthly_limit` 並重啟服務。"
+            )
+            return False, reason, None
+        return True, None, None
+
+    def get_usage(self) -> str:
+        """查詢 Google 翻譯狀態"""
+        mode_desc = "官方 Google Cloud API (已配置 API Key)" if self.is_official_api else "免金鑰 Web 模式 (免費即用)"
+        target = self.to_google_target_lang(self.config.target_lang)
+        return (
+            f"🌐 **Google 翻譯用量與狀態**\n"
+            f"• 運作模式：`{mode_desc}`\n"
+            f"• 目標語言代碼：`{target}`\n"
+            f"• 本次運行累計翻譯：`{self.cached_count:,}` 字\n"
+            f"💡 *Google 翻譯無額外字數上限，適合大用量翻譯*"
+        )
+
+
+class TranslationManager:
+    """統一翻譯管理模組，封裝 DeepL 與 Google 翻譯"""
+    def __init__(self, config: Config):
+        self.config = config
+        self.deepl = DeepLTranslator(config)
+        self.google = GoogleTranslator(config)
+
+    def get_translator(self, engine: str):
+        if engine.lower() == "google":
+            return self.google
+        return self.deepl
+
+    def translate(self, text: str, engine: str = "deepl") -> Tuple[str, Optional[str], str]:
+        """
+        執行翻譯。
+        回傳: (翻譯後文字, 偵測到的語言, 引擎顯示名稱)
+        """
+        engine_clean = engine.lower()
+        if engine_clean == "google":
+            trans_text, detected = self.google.translate(text)
+            return trans_text, detected, "Google"
+        else:
+            trans_text, detected = self.deepl.translate(text)
+            return trans_text, detected, "DeepL"
+
+    def check_quota(self, text_len: int, engine: str = "deepl") -> Tuple[bool, Optional[str], Optional[str]]:
+        """檢查特定引擎的額度與保護"""
+        return self.get_translator(engine).check_quota(text_len)
+
+    def get_usage(self, engine: str = "deepl") -> str:
+        """取得特定引擎狀態"""
+        return self.get_translator(engine).get_usage()
+
+    def get_all_status(self, current_engine: str = "deepl") -> str:
+        """取得包含當前引擎狀態的完整資訊"""
+        curr_display = "Google 翻譯 🌐" if current_engine.lower() == "google" else "DeepL 翻譯 💎"
+        deepl_status = self.deepl.get_usage()
+        google_status = self.google.get_usage()
+        return (
+            f"⚙️ **目前使用引擎**：**{curr_display}**\n\n"
+            f"{deepl_status}\n\n"
+            f"----------------------------------------\n\n"
+            f"{google_status}"
+        )
+
+    @staticmethod
+    def split_message(text: str, max_length: int = 4000) -> List[str]:
+        return DeepLTranslator.split_message(text, max_length)

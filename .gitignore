@@ -32,5 +32,8 @@ config.ini
 # 日誌與暫存檔
 *.log
 *.tmp
+*.json
+!user_preferences.json.example
+user_preferences.json
 .DS_Store
 Thumbs.db

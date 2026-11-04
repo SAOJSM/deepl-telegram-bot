@@ -10,12 +10,14 @@
 
 ## ✨ 核心特色
 
-- 🔍 **源語言自動偵測 (Auto-Detect)**：無需手動切換來源，由 DeepL 神經網路模型自動辨識。
-- 🇹🇼 **完美支援繁體中文 (`ZH-HANT`)**：採用 DeepL 官方標準繁體中文代碼，符合台灣/港澳閱讀習慣。
-- ⚙️ **獨立設定檔 (`config.ini`)**：Bot Token、API Key、來源語言、目標語言完全模組化，隨改即用。
+- 🔍 **源語言自動偵測 (Auto-Detect)**：無需手動切換來源，由 DeepL 與 Google 神經網路模型自動辨識。
+- 🔄 **雙翻譯引擎自由切換 (DeepL & Google)**：支援 DeepL 與 Google Translate，可在 Telegram 內隨時透過按鈕或 `/engine` 指令一鍵無縫切換，並自動記憶個人偏好。
+- 🌐 **Google 翻譯雙模支援**：支援官方 Google Cloud Translation API Key；若未填寫則自動啟用免金鑰 Web 翻譯模式，開箱即用零門檻。
+- 🇹🇼 **完美支援繁體中文 (`ZH-HANT` / `zh-TW`)**：自動適配兩大引擎繁中規範，符合台灣/港澳閱讀習慣。
+- ⚙️ **獨立設定檔 (`config.ini`)**：Bot Token、API Key、預設引擎、來源/目標語言完全模組化，隨改即用。
 - ✂️ **智慧長文切分**：自動處理超過 Telegram 4096 字元上限的長篇文章，依段落無縫分批送達。
-- 📊 **額度與狀態查詢**：內建 `/status` 指令，可直接在 Telegram 中檢視 DeepL 每月 50 萬字免費額度剩餘情況。
-- 🛡️ **使用者白名單防護**：支援設定 `allowed_user_ids`，避免公開機器人被他人濫用消耗您的 DeepL 額度。
+- 📊 **額度與狀態查詢**：內建 `/status` 指令，可直接在 Telegram 中檢視 DeepL 每月 50 萬字免費額度與 Google 運作狀態。
+- 🛡️ **使用者白名單防護**：支援設定 `allowed_user_ids`，避免公開機器人被他人濫用消耗您的額度。
 - 🐧 **廣泛相容所有 Linux 系統（最低需求 Ubuntu 20.04 LTS+）**：依賴套件輕量純淨，支援 Python 3.8 ~ 3.12+，永不產生依賴淘汰過舊問題。
 - 🔄 **24/7 背景穩定運行**：提供 `systemd` 服務設定與 Docker 容器化兩種部署方案，具備故障自動重連與開機自啟。
 
@@ -55,6 +57,14 @@
 1. 前往 [DeepL API 官方網站](https://www.deepl.com/pro-api) 註冊帳號。
 2. 申請 **DeepL API Free** 方案（每月享有 500,000 字元免費翻譯額度）。
 3. 進入帳號後台的「Account」頁面，複製 **Authentication Key for DeepL API**（Free 版金鑰通常以 `:fx` 結尾）。
+
+### 3. 取得 Google Cloud Translation API Key (選填)
+> 💡 **小提示**：若您想立即使用免金鑰 Web 翻譯，**此步驟可直接略過**！
+若您希望使用官方 Google Cloud API：
+1. 登入 [Google Cloud Console](https://console.cloud.google.com/)。
+2. 建立新專案，並在「API 和服務」中搜尋並啟用 **Cloud Translation API**。
+3. 前往「憑證 (Credentials)」頁面，點擊「建立憑證」->「API 金鑰 (API Key)」。
+4. 複製產生的金鑰並貼入 `config.ini` 中的 `[google]` -> `api_key`。
 
 ---
 
@@ -148,7 +158,17 @@ monthly_limit = 490000
 # 即將超過限額的警告百分比 (例如 90 代表達到 90% 時會在翻譯回覆中加入用量提醒；0 則不提醒)
 warning_percent = 90
 
+[google]
+# Google Cloud Translation API 金鑰 (選填)
+# 1. 留空：自動使用免金鑰 Web 翻譯模式 (完全免費、免申請金鑰、開箱即用)
+# 2. 填入 API Key：使用官方 Google Cloud Translation API (每月享 50 萬字免費額度，需先在 GCP 啟用 API)
+api_key = 
+
 [translation]
+# 預設翻譯引擎 (選填: deepl 或 google，預設為 deepl)
+# 使用者可隨時在 Telegram Bot 中輸入 /engine 或點擊按鈕自行切換
+default_engine = deepl
+
 # 源語言：AUTO 或留空表示自動偵測
 source_lang = AUTO
 
@@ -174,8 +194,9 @@ show_detected_lang = true
 
 | 指令 | 官方選單說明 | 功能效果 |
 | :--- | :--- | :--- |
-| `/start` | 🚀 啟動機器人並查看設定 | 顯示歡迎訊息、當前語言設定與快捷按鈕 |
-| `/status` | 📊 查詢 DeepL 額度用量與狀態 | 即時查詢 **DeepL 50 萬字免費額度消耗比例**與安全保護線 |
+| `/start` | 🚀 啟動機器人並查看設定 | 顯示歡迎訊息、當前語言設定、目前引擎與快捷按鈕 |
+| `/engine` | 🔄 切換翻譯引擎 (DeepL / Google) | 彈出引擎選擇按鈕，一鍵切換個人偏好引擎並持久化記憶 |
+| `/status` | 📊 查詢 DeepL 額度用量與狀態 | 即時查詢 **DeepL 50 萬字免費額度消耗比例**與 Google 運行狀態 |
 | `/myid` | 🆔 查詢個人 Telegram User ID | 取得自己的 Telegram ID，便於設定白名單 |
 | `/help` | 📖 使用說明與功能介紹 | 顯示功能介紹與使用指南 |
 

@@ -10,12 +10,14 @@ A Telegram automatic translation bot capable of running on all Linux distributio
 
 ## ✨ Key Features
 
-- 🔍 **Automatic Source Language Detection**: Powered by DeepL's neural network engine; no manual language selection is required.
-- 🇹🇼 **Native Traditional Chinese Support (`ZH-HANT`)**: Leverages DeepL's official `ZH-HANT` target code for authentic phrasing.
-- ⚙️ **Modular Configuration (`config.ini`)**: Easily configure Bot Token, API Key, source/target languages, and safety limits.
+- 🔍 **Automatic Source Language Detection**: Powered by neural network engines; no manual language selection is required.
+- 🔄 **Dual Translation Engines (DeepL & Google)**: Switch between DeepL and Google Translate seamlessly on-demand via inline buttons or the `/engine` command, with individual user preference persistence.
+- 🌐 **Google Translate Dual-Mode Support**: Supports official Google Cloud Translation API v2 with API Key; falls back to free Web translation mode automatically if no key is provided (zero setup barrier).
+- 🇹🇼 **Native Traditional Chinese Support (`ZH-HANT` / `zh-TW`)**: Automatically standardizes Traditional Chinese outputs for Taiwan, Hong Kong, and Macau.
+- ⚙️ **Modular Configuration (`config.ini`)**: Easily configure Bot Token, API Keys, default engine, source/target languages, and safety limits.
 - ✂️ **Smart Long Message Splitting**: Automatically splits long articles exceeding Telegram's 4,096-character limit by paragraph, delivering seamless multi-part replies.
-- 📊 **Quota & Status Tracking**: Built-in `/status` command allows checking real-time consumption against DeepL's 500,000 free monthly characters directly inside Telegram.
-- 🛡️ **User Whitelist Protection**: Option to specify `allowed_user_ids` to keep your bot private and prevent unauthorized consumption of your DeepL quota.
+- 📊 **Quota & Status Tracking**: Built-in `/status` command allows checking real-time consumption against DeepL's 500,000 free monthly characters and Google Translate operational metrics.
+- 🛡️ **User Whitelist Protection**: Option to specify `allowed_user_ids` to keep your bot private and prevent unauthorized consumption of your quota.
 - 🐧 **Broad Linux Compatibility (Minimum Ubuntu 20.04 LTS+)**: Built with lightweight dependencies, compatible with Python 3.8 ~ 3.12+ without deprecation issues.
 - 🔄 **24/7 Background Reliability**: Provides both native `systemd` service integration and Docker container deployment with auto-restart on failure.
 
@@ -55,6 +57,14 @@ A Telegram automatic translation bot capable of running on all Linux distributio
 1. Go to the [DeepL API Official Website](https://www.deepl.com/pro-api) and create an account.
 2. Subscribe to the **DeepL API Free** plan (grants 500,000 characters/month for free).
 3. In your account dashboard under "Account", copy your **Authentication Key for DeepL API** (Free keys typically end with `:fx`).
+
+### 3. Obtain a Google Cloud Translation API Key (Optional)
+> 💡 **Tip**: If you wish to use the free Web translation mode immediately, **you can skip this step**!
+If you prefer official Google Cloud Translation API:
+1. Log in to [Google Cloud Console](https://console.cloud.google.com/).
+2. Create a project and enable the **Cloud Translation API** under "APIs & Services".
+3. Navigate to "Credentials", click "Create Credentials" -> "API Key".
+4. Copy the key and paste it into `config.ini` under `[google]` -> `api_key`.
 
 ---
 
@@ -149,7 +159,17 @@ monthly_limit = 490000
 # Quota warning threshold percentage (e.g., 90 adds a warning header when reaching 90%; 0 disables)
 warning_percent = 90
 
+[google]
+# Google Cloud Translation API Key (Optional)
+# 1. Leave blank: automatically uses free Web translation mode (zero cost, zero config)
+# 2. Enter API Key: uses official Google Cloud Translation API (500k free chars/month on GCP)
+api_key = 
+
 [translation]
+# Default translation engine (optional: deepl or google, default: deepl)
+# Users can switch anytime inside Telegram via /engine or inline buttons
+default_engine = deepl
+
 # Source language: AUTO or leave blank for automatic detection
 source_lang = AUTO
 
@@ -175,8 +195,9 @@ The bot automatically registers command shortcuts with Telegram's server:
 
 | Command | Telegram Menu Description | Function |
 | :--- | :--- | :--- |
-| `/start` | 🚀 Start the bot and view current settings | Shows welcome message, current language settings, and quick buttons |
-| `/status` | 📊 Check DeepL quota usage & status | Displays **DeepL 500,000 free quota usage**, percentages, and safety threshold |
+| `/start` | 🚀 Start the bot and view current settings | Shows welcome message, current settings, active engine, and quick buttons |
+| `/engine` | 🔄 Switch translation engine (DeepL / Google) | Interactive engine selector buttons with per-user persistent memory |
+| `/status` | 📊 Check quota usage & status | Displays **DeepL quota usage** and Google Translate operational metrics |
 | `/myid` | 🆔 Check your Telegram User ID | Helps find your ID for the `allowed_user_ids` whitelist |
 | `/help` | 📖 Help guide & instructions | Displays instructions and operational details |
 
