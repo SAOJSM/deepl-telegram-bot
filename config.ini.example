@@ -23,12 +23,6 @@ monthly_limit = 490000
 # 即將超過限額的警告百分比 (選填，例如 90 代表達到 90% 時會在翻譯回覆中加入用量提醒；0 則不提醒)
 warning_percent = 90
 
-[google]
-# Google Cloud Translation API 金鑰 (選填)
-# 1. 留空：自動使用免金鑰 Web 翻譯模式 (完全免費、免申請金鑰、開箱即用)
-# 2. 填入 API Key：使用官方 Google Cloud Translation API (每月享 50 萬字免費額度，需先在 GCP 啟用 API)
-api_key = 
-
 [translation]
 # 預設翻譯引擎 (選填: deepl 或 google，預設為 deepl)
 # 使用者可隨時在 Telegram Bot 中輸入 /engine 或點擊按鈕自行切換

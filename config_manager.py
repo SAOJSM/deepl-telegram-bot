@@ -41,9 +41,6 @@ class Config:
         self.monthly_limit: int = self.get_int("deepl", "monthly_limit", default=490000)
         self.warning_percent: int = self.get_int("deepl", "warning_percent", default=90)
 
-        # 讀取 Google 設定
-        self.google_api_key: str = self.get_str("google", "api_key", default="")
-
         # 讀取 翻譯設定
         # 預設翻譯引擎 (選填: deepl 或 google，預設為 deepl)
         raw_engine = self.get_str("translation", "default_engine", default="deepl").strip().lower()

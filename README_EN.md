@@ -12,7 +12,7 @@ A Telegram automatic translation bot capable of running on all Linux distributio
 
 - 🔍 **Automatic Source Language Detection**: Powered by neural network engines; no manual language selection is required.
 - 🔄 **Dual Translation Engines (DeepL & Google)**: Switch between DeepL and Google Translate seamlessly on-demand via inline buttons or the `/engine` command, with individual user preference persistence.
-- 🌐 **Google Translate Dual-Mode Support**: Supports official Google Cloud Translation API v2 with API Key; falls back to free Web translation mode automatically if no key is provided (zero setup barrier).
+- 🌐 **Free Google Translate (Zero Setup)**: Uses free Web translation mode—completely free, no credit card, no GCP project or billing required.
 - 🇹🇼 **Native Traditional Chinese Support (`ZH-HANT` / `zh-TW`)**: Automatically standardizes Traditional Chinese outputs for Taiwan, Hong Kong, and Macau.
 - ⚙️ **Modular Configuration (`config.ini`)**: Easily configure Bot Token, API Keys, default engine, source/target languages, and safety limits.
 - ✂️ **Smart Long Message Splitting**: Automatically splits long articles exceeding Telegram's 4,096-character limit by paragraph, delivering seamless multi-part replies.
@@ -58,13 +58,7 @@ A Telegram automatic translation bot capable of running on all Linux distributio
 2. Subscribe to the **DeepL API Free** plan (grants 500,000 characters/month for free).
 3. In your account dashboard under "Account", copy your **Authentication Key for DeepL API** (Free keys typically end with `:fx`).
 
-### 3. Obtain a Google Cloud Translation API Key (Optional)
-> 💡 **Tip**: If you wish to use the free Web translation mode immediately, **you can skip this step**!
-If you prefer official Google Cloud Translation API:
-1. Log in to [Google Cloud Console](https://console.cloud.google.com/).
-2. Create a project and enable the **Cloud Translation API** under "APIs & Services".
-3. Navigate to "Credentials", click "Create Credentials" -> "API Key".
-4. Copy the key and paste it into `config.ini` under `[google]` -> `api_key`.
+> 💡 **Google Translate Note**: Google Translate runs in free Web translation mode—**100% free with no Google API Key, credit card, or GCP setup required**!
 
 ---
 
@@ -158,12 +152,6 @@ monthly_limit = 490000
 
 # Quota warning threshold percentage (e.g., 90 adds a warning header when reaching 90%; 0 disables)
 warning_percent = 90
-
-[google]
-# Google Cloud Translation API Key (Optional)
-# 1. Leave blank: automatically uses free Web translation mode (zero cost, zero config)
-# 2. Enter API Key: uses official Google Cloud Translation API (500k free chars/month on GCP)
-api_key = 
 
 [translation]
 # Default translation engine (optional: deepl or google, default: deepl)

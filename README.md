@@ -12,7 +12,7 @@
 
 - 🔍 **源語言自動偵測 (Auto-Detect)**：無需手動切換來源，由 DeepL 與 Google 神經網路模型自動辨識。
 - 🔄 **雙翻譯引擎自由切換 (DeepL & Google)**：支援 DeepL 與 Google Translate，可在 Telegram 內隨時透過按鈕或 `/engine` 指令一鍵無縫切換，並自動記憶個人偏好。
-- 🌐 **Google 翻譯雙模支援**：支援官方 Google Cloud Translation API Key；若未填寫則自動啟用免金鑰 Web 翻譯模式，開箱即用零門檻。
+- 🌐 **免金鑰 Google 翻譯**：採用免金鑰 Web 翻譯模式，完全免費、免綁信用卡、免申請任何 GCP 金鑰，開箱即用零門檻。
 - 🇹🇼 **完美支援繁體中文 (`ZH-HANT` / `zh-TW`)**：自動適配兩大引擎繁中規範，符合台灣/港澳閱讀習慣。
 - ⚙️ **獨立設定檔 (`config.ini`)**：Bot Token、API Key、預設引擎、來源/目標語言完全模組化，隨改即用。
 - ✂️ **智慧長文切分**：自動處理超過 Telegram 4096 字元上限的長篇文章，依段落無縫分批送達。
@@ -58,13 +58,7 @@
 2. 申請 **DeepL API Free** 方案（每月享有 500,000 字元免費翻譯額度）。
 3. 進入帳號後台的「Account」頁面，複製 **Authentication Key for DeepL API**（Free 版金鑰通常以 `:fx` 結尾）。
 
-### 3. 取得 Google Cloud Translation API Key (選填)
-> 💡 **小提示**：若您想立即使用免金鑰 Web 翻譯，**此步驟可直接略過**！
-若您希望使用官方 Google Cloud API：
-1. 登入 [Google Cloud Console](https://console.cloud.google.com/)。
-2. 建立新專案，並在「API 和服務」中搜尋並啟用 **Cloud Translation API**。
-3. 前往「憑證 (Credentials)」頁面，點擊「建立憑證」->「API 金鑰 (API Key)」。
-4. 複製產生的金鑰並貼入 `config.ini` 中的 `[google]` -> `api_key`。
+> 💡 **Google 翻譯說明**：Google 翻譯功能採用免金鑰 Web 翻譯模式，**完全免費且無需申請任何 Google API 金鑰或綁定信用卡**，隨裝即用！
 
 ---
 
@@ -157,12 +151,6 @@ monthly_limit = 490000
 
 # 即將超過限額的警告百分比 (例如 90 代表達到 90% 時會在翻譯回覆中加入用量提醒；0 則不提醒)
 warning_percent = 90
-
-[google]
-# Google Cloud Translation API 金鑰 (選填)
-# 1. 留空：自動使用免金鑰 Web 翻譯模式 (完全免費、免申請金鑰、開箱即用)
-# 2. 填入 API Key：使用官方 Google Cloud Translation API (每月享 50 萬字免費額度，需先在 GCP 啟用 API)
-api_key = 
 
 [translation]
 # 預設翻譯引擎 (選填: deepl 或 google，預設為 deepl)

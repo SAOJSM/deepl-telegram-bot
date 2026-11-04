@@ -1,6 +1,6 @@
 """
 翻譯服務封裝模組 (translator.py)
-整合 DeepL 官方 SDK 與 Google Translate API (支援官方 Cloud API 與免金鑰 Web 雙模式)，
+整合 DeepL 官方 SDK 與 Google Translate (免金鑰 Web 翻譯模式)，
 提供統一的多引擎翻譯介面、語言代碼適配、額度統計、安全保護與長文切分。
 """
 
@@ -217,22 +217,17 @@ class DeepLTranslator:
 
 class GoogleTranslator:
     """
-    Google 翻譯器封裝
-    支援官方 Google Cloud Translation API (v2) 與免金鑰 Web 翻譯雙模式
+    Google 翻譯器封裝 (免金鑰 Web 翻譯模式)
+    完全免費、免綁信用卡、免申請金鑰，開箱即用
     """
     def __init__(self, config: Config):
         self.config = config
-        self.api_key: str = config.google_api_key.strip()
-        self.is_official_api: bool = bool(self.api_key)
         self.cached_count: int = 0
         self.session = requests.Session()
         self.session.headers.update({
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         })
-        logger.info(
-            f"Google Translator 初始化完成。運作模式: "
-            f"{'官方 Google Cloud Translation API' if self.is_official_api else '免金鑰 Web 翻譯模式'}"
-        )
+        logger.info("Google Translator 初始化完成 (免金鑰 Web 翻譯模式)。")
 
     @staticmethod
     def to_google_target_lang(lang: str) -> str:
@@ -261,79 +256,40 @@ class GoogleTranslator:
         return s.lower()
 
     def translate(self, text: str) -> Tuple[str, Optional[str]]:
-        """執行 Google 翻譯"""
+        """執行 Google 免金鑰 Web 翻譯"""
         if not text or not text.strip():
             return "", None
 
-        if self.is_official_api:
-            return self._translate_official(text)
-        else:
-            return self._translate_web(text)
-
-    def _translate_official(self, text: str) -> Tuple[str, Optional[str]]:
-        """使用官方 Google Cloud Translation API v2"""
-        url = "https://translation.googleapis.com/language/translate/v2"
-        target = self.to_google_target_lang(self.config.target_lang)
-        payload = {
-            "q": [text],
-            "target": target,
-            "format": "text"
-        }
-        source = self.to_google_source_lang(self.config.source_lang)
-        if source:
-            payload["source"] = source
-
-        headers = {
-            "X-goog-api-key": self.api_key,
-            "Content-Type": "application/json"
-        }
-
-        resp = self.session.post(url, json=payload, headers=headers, timeout=15)
-        if resp.status_code != 200:
-            error_msg = resp.text
-            try:
-                err_json = resp.json()
-                error_msg = err_json.get("error", {}).get("message", resp.text)
-            except Exception:
-                pass
-            raise RuntimeError(f"Google Cloud Translation API 錯誤 (HTTP {resp.status_code}): {error_msg}")
-
-        data = resp.json().get("data", {})
-        translations = data.get("translations", [])
-        if not translations:
-            return "", None
-
-        item = translations[0]
-        translated = html.unescape(item.get("translatedText", ""))
-        detected = item.get("detectedSourceLanguage")
-        self.cached_count += len(text)
-        return translated, (detected.upper() if detected else None)
-
-    def _translate_web(self, text: str) -> Tuple[str, Optional[str]]:
-        """使用免金鑰 Web 翻譯端點"""
         url = "https://translate.googleapis.com/translate_a/single"
         target = self.to_google_target_lang(self.config.target_lang)
         source = self.to_google_source_lang(self.config.source_lang) or "auto"
-        params = {
-            "client": "gtx",
-            "sl": source,
-            "tl": target,
-            "dt": "t"
-        }
-        data = {"q": text}
 
-        resp = self.session.post(url, params=params, data=data, timeout=15)
-        if resp.status_code != 200:
-            raise RuntimeError(f"Google 翻譯 Web 服務異常 (HTTP {resp.status_code})")
+        last_error = None
+        # 依序使用穩定度最高的 client 進行容錯嘗試
+        for client_name in ("dict-chrome-ex", "gtx"):
+            params = {
+                "client": client_name,
+                "sl": source,
+                "tl": target,
+                "dt": "t"
+            }
+            data = {"q": text}
 
-        res = resp.json()
-        if not res or not res[0]:
-            return "", None
+            try:
+                resp = self.session.post(url, params=params, data=data, timeout=15)
+                if resp.status_code == 200:
+                    res = resp.json()
+                    if res and res[0]:
+                        translated = html.unescape("".join([chunk[0] for chunk in res[0] if chunk and chunk[0]]))
+                        detected = res[2] if len(res) > 2 and res[2] else None
+                        self.cached_count += len(text)
+                        return translated, (detected.upper() if detected else None)
+                last_error = f"HTTP {resp.status_code}"
+            except Exception as e:
+                last_error = str(e)
+                continue
 
-        translated = html.unescape("".join([chunk[0] for chunk in res[0] if chunk and chunk[0]]))
-        detected = res[2] if len(res) > 2 and res[2] else None
-        self.cached_count += len(text)
-        return translated, (detected.upper() if detected else None)
+        raise RuntimeError(f"Google 翻譯 Web 服務暫時無法連線 ({last_error})")
 
     def check_quota(self, text_len: int) -> Tuple[bool, Optional[str], Optional[str]]:
         """檢查 Google 翻譯是否允許翻譯 (支援與 config.ini 安全線整合)"""
@@ -350,14 +306,13 @@ class GoogleTranslator:
 
     def get_usage(self) -> str:
         """查詢 Google 翻譯狀態"""
-        mode_desc = "官方 Google Cloud API (已配置 API Key)" if self.is_official_api else "免金鑰 Web 模式 (免費即用)"
         target = self.to_google_target_lang(self.config.target_lang)
         return (
-            f"🌐 **Google 翻譯用量與狀態**\n"
-            f"• 運作模式：`{mode_desc}`\n"
+            f"🌐 **Google 翻譯運作狀態**\n"
+            f"• 運作模式：`免金鑰 Web 翻譯 (完全免費、免綁卡)`\n"
             f"• 目標語言代碼：`{target}`\n"
             f"• 本次運行累計翻譯：`{self.cached_count:,}` 字\n"
-            f"💡 *Google 翻譯無額外字數上限，適合大用量翻譯*"
+            f"💡 *Google 翻譯無官方字數上限限制，適合大用量翻譯*"
         )
 
 
