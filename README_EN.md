@@ -14,6 +14,7 @@ A Telegram automatic translation bot capable of running on all Linux distributio
 - 🔄 **Dual Translation Engines (DeepL & Google)**: Switch between DeepL and Google Translate seamlessly on-demand via inline buttons or the `/engine` command, with individual user preference persistence.
 - 🌐 **Free Google Translate (Zero Setup)**: Uses free Web translation mode—completely free, no credit card, no GCP project or billing required.
 - 🇹🇼 **Native Traditional Chinese Support (`ZH-HANT` / `zh-TW`)**: Automatically standardizes Traditional Chinese outputs for Taiwan, Hong Kong, and Macau.
+- 🎯 **In-Bot Target Language Configuration (`/lang`)**: Change the target language directly inside Telegram by entering a DeepL language tag (e.g., `/lang en-US`)—no server access needed, with changes taking effect immediately and syncing back to `config.ini` (preserving comments).
 - ⚙️ **Modular Configuration (`config.ini`)**: Easily configure Bot Token, API Keys, default engine, source/target languages, and safety limits.
 - ✂️ **Smart Long Message Splitting**: Automatically splits long articles exceeding Telegram's 4,096-character limit by paragraph, delivering seamless multi-part replies.
 - 📊 **Quota & Status Tracking**: Built-in `/status` command allows checking real-time consumption against DeepL's 500,000 free monthly characters and Google Translate operational metrics.
@@ -170,8 +171,10 @@ show_detected_lang = true
 ```
 
 > **Applying configuration changes**:
-> - systemd: `sudo systemctl restart deepl-bot`
-> - Docker: `docker compose restart`
+> - To change only the **target language (`target_lang`)**, simply send `/lang en-US` or tap the inline button in Telegram; it takes effect immediately and syncs to `config.ini` without restarting.
+> - For other `config.ini` changes, restart the service:
+>   - systemd: `sudo systemctl restart deepl-bot`
+>   - Docker: `docker compose restart`
 
 ---
 
@@ -185,6 +188,7 @@ The bot automatically registers command shortcuts with Telegram's server:
 | :--- | :--- | :--- |
 | `/start` | 🚀 Start the bot and view current settings | Shows welcome message, current settings, active engine, and quick buttons |
 | `/engine` | 🔄 Switch translation engine (DeepL / Google) | Interactive engine selector buttons with per-user persistent memory |
+| `/lang` | 🎯 Set target language (e.g. en-US) | Enter a DeepL language tag (`/lang en-US` or via interactive prompt) to update the target language immediately and sync to `config.ini` (also supports `/target`) |
 | `/status` | 📊 Check quota usage & status | Displays **DeepL quota usage** and Google Translate operational metrics |
 | `/myid` | 🆔 Check your Telegram User ID | Helps find your ID for the `allowed_user_ids` whitelist |
 | `/help` | 📖 Help guide & instructions | Displays instructions and operational details |

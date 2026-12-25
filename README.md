@@ -14,6 +14,7 @@
 - 🔄 **雙翻譯引擎自由切換 (DeepL & Google)**：支援 DeepL 與 Google Translate，可在 Telegram 內隨時透過按鈕或 `/engine` 指令一鍵無縫切換，並自動記憶個人偏好。
 - 🌐 **免金鑰 Google 翻譯**：採用免金鑰 Web 翻譯模式，完全免費、免綁信用卡、免申請任何 GCP 金鑰，開箱即用零門檻。
 - 🇹🇼 **完美支援繁體中文 (`ZH-HANT` / `zh-TW`)**：自動適配兩大引擎繁中規範，符合台灣/港澳閱讀習慣。
+- 🎯 **Telegram 內即時設定目標語言 (`/lang`)**：可直接在機器人內輸入 DeepL 語言標籤（如 `/lang en-US`）切換目標語言，無需登入伺服器修改設定檔，且會自動同步寫回 `config.ini`（保留原有註解）。
 - ⚙️ **獨立設定檔 (`config.ini`)**：Bot Token、API Key、預設引擎、來源/目標語言完全模組化，隨改即用。
 - ✂️ **智慧長文切分**：自動處理超過 Telegram 4096 字元上限的長篇文章，依段落無縫分批送達。
 - 📊 **額度與狀態查詢**：內建 `/status` 指令，可直接在 Telegram 中檢視 DeepL 每月 50 萬字免費額度與 Google 運作狀態。
@@ -169,8 +170,10 @@ show_detected_lang = true
 ```
 
 > **修改設定後套用方法**：
-> - systemd: `sudo systemctl restart deepl-bot`
-> - Docker: `docker compose restart`
+> - 若只需變更**目標語言 (`target_lang`)**，可直接在 Telegram 中輸入 `/lang en-US` 或點擊快捷按鈕設定，會即時生效並自動同步至 `config.ini`，無需重啟服務。
+> - 若修改其他 `config.ini` 欄位，請重啟服務套用：
+>   - systemd: `sudo systemctl restart deepl-bot`
+>   - Docker: `docker compose restart`
 
 ---
 
@@ -184,6 +187,7 @@ show_detected_lang = true
 | :--- | :--- | :--- |
 | `/start` | 🚀 啟動機器人並查看設定 | 顯示歡迎訊息、當前語言設定、目前引擎與快捷按鈕 |
 | `/engine` | 🔄 切換翻譯引擎 (DeepL / Google) | 彈出引擎選擇按鈕，一鍵切換個人偏好引擎並持久化記憶 |
+| `/lang` | 🎯 設定翻譯目標語言 (例如: en-US) | 輸入 DeepL 語言標籤（支援 `/lang en-US` 或點擊按鈕互動輸入），即時套用並同步更新 `config.ini`（亦支援 `/target`） |
 | `/status` | 📊 查詢 DeepL 額度用量與狀態 | 即時查詢 **DeepL 50 萬字免費額度消耗比例**與 Google 運行狀態 |
 | `/myid` | 🆔 查詢個人 Telegram User ID | 取得自己的 Telegram ID，便於設定白名單 |
 | `/help` | 📖 使用說明與功能介紹 | 顯示功能介紹與使用指南 |
