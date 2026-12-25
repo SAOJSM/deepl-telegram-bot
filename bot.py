@@ -12,7 +12,7 @@ import json
 import logging
 import signal
 import threading
-from typing import Dict
+from typing import Dict, Optional
 import telebot
 from telebot import types
 import deepl
@@ -109,6 +109,7 @@ def main():
             bot_commands = [
                 types.BotCommand("start", "🚀 啟動機器人並查看設定"),
                 types.BotCommand("engine", "🔄 切換翻譯引擎 (DeepL / Google)"),
+                types.BotCommand("lang", "🎯 設定翻譯目標語言 (例如: en-US)"),
                 types.BotCommand("status", "📊 查詢翻譯引擎用量與狀態"),
                 types.BotCommand("myid", "🆔 查詢個人 Telegram User ID"),
                 types.BotCommand("help", "📖 使用說明與功能介紹")
@@ -127,10 +128,12 @@ def main():
         engine_label = "DeepL 💎 (點此切換)" if current_engine == "deepl" else "Google 🌐 (點此切換)"
         markup = types.InlineKeyboardMarkup(row_width=2)
         btn_engine = types.InlineKeyboardButton(f"🔄 引擎：{engine_label}", callback_data="cmd_switch_engine")
+        btn_lang = types.InlineKeyboardButton(f"🎯 目標語言：{config.target_lang} (/lang)", callback_data="cmd_lang")
         btn_status = types.InlineKeyboardButton("📊 查詢狀態 (/status)", callback_data="cmd_status")
         btn_myid = types.InlineKeyboardButton("🆔 我的 ID (/myid)", callback_data="cmd_myid")
         btn_help = types.InlineKeyboardButton("📖 使用說明 (/help)", callback_data="cmd_help")
         markup.add(btn_engine)
+        markup.add(btn_lang)
         markup.add(btn_status, btn_myid)
         markup.add(btn_help)
         return markup
@@ -163,7 +166,7 @@ def main():
             "只要直接傳送任何文字或轉傳訊息給我，我將自動為您即時翻譯！\n\n"
             f"📌 **目前翻譯設定：**\n"
             f"• 來源語言：`{config.source_lang or '自動偵測 (AUTO)'}`\n"
-            f"• 目標語言：`{config.target_lang}` (預設繁體中文)\n"
+            f"• 目標語言：`{config.target_lang}`\n"
             f"• 當前引擎：**{engine_display}**\n\n"
             "💡 **您可以直接點擊下方按鈕切換引擎，或透過左下角 [/] 選單發送指令：**"
         )
@@ -200,10 +203,98 @@ def main():
             "2. **轉傳翻譯**：直接將其他群組或頻道的訊息轉傳至此，機器人會擷取文字自動翻譯。\n"
             "3. **切換引擎**：輸入 `/engine` 或點擊按鈕，可隨時在 **DeepL** 與 **Google** 之間切換。\n"
             "4. **自動切分**：若文章長度超過 Telegram 的 4096 字元限制，機器人會智慧分段依序回傳。\n"
-            "5. **語言設定**：如需變更目標語言（例如改為簡體中文或日文），可直接修改 `config.ini` 中的 `target_lang` 並重啟服務。\n\n"
+            "5. **語言設定**：輸入 `/lang` 或 `/lang 語言代碼`（例如 `/lang en-US`）即可設定目標語言，並自動同步至 `config.ini`。\n\n"
             "點擊下方按鈕或輸入 /status 可隨時查看當前翻譯用量與狀態！"
         )
         bot.reply_to(message, help_text, parse_mode="Markdown", reply_markup=get_quick_buttons(current_engine))
+
+    # ------------------ 目標語言設定輔助函式 ------------------
+
+    def apply_target_lang(chat_id: int, raw_lang: str, user_id: int, reply_to_message: Optional[types.Message] = None):
+        is_valid, normalized = translator.validate_target_lang(raw_lang)
+        current_engine = pref_manager.get_engine(user_id)
+        if not is_valid:
+            err_msg = (
+                f"❌ 無效的 DeepL 語言標籤：`{raw_lang}`\n\n"
+                "請輸入正確的 DeepL 目標語言代碼，例如：\n"
+                "• `ZH-HANT`（繁體中文）、`ZH-HANS`（簡體中文）\n"
+                "• `EN-US`（美式英文）、`EN-GB`（英式英文）\n"
+                "• `JA`（日文）、`KO`（韓文）、`DE`（德文）、`FR`（法文）、`ES`（西班牙文）\n\n"
+                "💡 您可以重新輸入 `/lang en-US` 進行設定。"
+            )
+            if reply_to_message:
+                bot.reply_to(reply_to_message, err_msg, parse_mode="Markdown")
+            else:
+                bot.send_message(chat_id, err_msg, parse_mode="Markdown")
+            return
+
+        new_lang = config.set_target_lang(normalized)
+        logger.info(f"使用者 [{user_id}] 已將目標語言變更為: {new_lang} (已同步寫入 {config.config_path})")
+        ok_msg = (
+            f"✅ 已將翻譯目標語言設定為：`{new_lang}`\n"
+            f"📄 `{config.config_path}` 已同步更新完成！"
+        )
+        if reply_to_message:
+            bot.reply_to(reply_to_message, ok_msg, parse_mode="Markdown", reply_markup=get_quick_buttons(current_engine))
+        else:
+            bot.send_message(chat_id, ok_msg, parse_mode="Markdown", reply_markup=get_quick_buttons(current_engine))
+
+    def process_lang_step(message: types.Message):
+        user_id = message.from_user.id
+        if not config.is_user_allowed(user_id):
+            return
+
+        if not message.text:
+            bot.reply_to(message, "⚠️ 請輸入文字格式的 DeepL 語言標籤（例如：`en-US`）。", parse_mode="Markdown")
+            return
+
+        raw_input = message.text.strip()
+        if raw_input.lower() in ("/cancel", "cancel", "取消"):
+            bot.reply_to(message, "❎ 已取消變更目標語言。")
+            return
+
+        if raw_input.startswith("/"):
+            if raw_input.lower().startswith("/lang ") or raw_input.lower().startswith("/target "):
+                arg = raw_input.split(maxsplit=1)[1]
+                apply_target_lang(message.chat.id, arg, user_id, message)
+            else:
+                bot.reply_to(message, "ℹ️ 已取消語言設定流程，請重新發送您的指令。")
+            return
+
+        apply_target_lang(message.chat.id, raw_input, user_id, message)
+
+    def send_lang_prompt(chat_id: int, reply_to_message: Optional[types.Message] = None):
+        prompt_text = (
+            f"🎯 **設定翻譯目標語言**\n\n"
+            f"• 目前目標語言：`{config.target_lang}`\n\n"
+            "請直接回覆欲設定的 **DeepL 語言標籤**（例如：`en-US`），或輸入 `/cancel` 取消。\n\n"
+            "📚 **常見 DeepL 目標語言代碼參考：**\n"
+            "• `ZH-HANT`：繁體中文\n"
+            "• `ZH-HANS`：簡體中文\n"
+            "• `EN-US`：美式英文 / `EN-GB`：英式英文\n"
+            "• `JA`：日文 / `KO`：韓文\n"
+            "• `DE`：德文 / `FR`：法文 / `ES`：西班牙文\n"
+            "• `IT`：義大利文 / `PT-BR`：巴西葡文 / `RU`：俄文\n"
+            "• `VI`：越南文 / `TH`：泰文 / `ID`：印尼文\n\n"
+            "💡 也可直接使用指令格式：`/lang en-US`"
+        )
+        if reply_to_message:
+            sent_msg = bot.reply_to(reply_to_message, prompt_text, parse_mode="Markdown")
+        else:
+            sent_msg = bot.send_message(chat_id, prompt_text, parse_mode="Markdown")
+        bot.register_next_step_handler(sent_msg, process_lang_step)
+
+    @bot.message_handler(commands=["lang", "target"])
+    def handle_lang(message: types.Message):
+        user_id = message.from_user.id
+        if not config.is_user_allowed(user_id):
+            return
+
+        parts = message.text.strip().split(maxsplit=1)
+        if len(parts) > 1 and parts[1].strip():
+            apply_target_lang(message.chat.id, parts[1], user_id, message)
+        else:
+            send_lang_prompt(message.chat.id, message)
 
     @bot.message_handler(commands=["status"])
     def handle_status(message: types.Message):
@@ -281,6 +372,10 @@ def main():
             except Exception:
                 pass
 
+        elif call.data == "cmd_lang":
+            bot.answer_callback_query(call.id)
+            send_lang_prompt(call.message.chat.id)
+
         elif call.data == "cmd_status":
             bot.answer_callback_query(call.id, "正在查詢狀態...")
             current_engine = pref_manager.get_engine(user_id)
@@ -321,7 +416,7 @@ def main():
                 "2. **轉傳翻譯**：直接將其他群組或頻道的訊息轉傳至此，機器人會擷取文字自動翻譯。\n"
                 "3. **切換引擎**：輸入 `/engine` 或點擊按鈕，可隨時在 **DeepL** 與 **Google** 之間切換。\n"
                 "4. **自動切分**：長文章會智慧分段依序回傳。\n"
-                "5. **語言設定**：可在 `config.ini` 更改目標語言設定。"
+                "5. **語言設定**：輸入 `/lang` 或 `/lang 語言代碼`（例如 `/lang en-US`）即可設定目標語言，並自動同步至 `config.ini`。"
             )
             bot.send_message(
                 call.message.chat.id,

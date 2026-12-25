@@ -7,12 +7,21 @@
 import html
 import time
 import logging
-from typing import Optional, Tuple, List
+from typing import Optional, Tuple, List, Set
 import requests
 import deepl
 from config_manager import Config
 
 logger = logging.getLogger(__name__)
+
+# DeepL 官方支援的目標語言代碼 (離線或未初始化時的備援清單)
+FALLBACK_DEEPL_TARGET_LANGS: Set[str] = {
+    "AR", "BG", "CS", "DA", "DE", "EL", "EN", "EN-GB", "EN-US",
+    "ES", "ES-419", "ET", "FI", "FR", "HE", "HU", "ID", "IT",
+    "JA", "KO", "LT", "LV", "NB", "NL", "PL", "PT", "PT-BR",
+    "PT-PT", "RO", "RU", "SK", "SL", "SV", "TH", "TR", "UK",
+    "VI", "ZH", "ZH-HANS", "ZH-HANT",
+}
 
 
 class DeepLTranslator:
@@ -23,6 +32,8 @@ class DeepLTranslator:
         self.cached_limit: int = 500000
         self.last_usage_sync: float = 0.0
         self.sync_interval: float = 60.0  # 每 60 秒同步一次官方 API 最新用量
+        self._cached_target_langs: Optional[Set[str]] = None
+        self._target_langs_sync_time: float = 0.0
         self.is_ready: bool = False
         self._init_translator()
 
@@ -48,6 +59,25 @@ class DeepLTranslator:
         except Exception as e:
             logger.error(f"初始化 DeepL Translator 失敗: {e}")
             self.is_ready = False
+
+    def get_supported_target_langs(self) -> Set[str]:
+        """取得 DeepL 支援的目標語言代碼集合 (優先從官方 API 取得並快取 1 小時)"""
+        now = time.time()
+        if self._cached_target_langs and (now - self._target_langs_sync_time < 3600):
+            return self._cached_target_langs
+
+        if self.is_ready:
+            try:
+                langs = self.translator.get_target_languages()
+                codes = {lang.code.upper() for lang in langs if getattr(lang, "code", None)}
+                if codes:
+                    self._cached_target_langs = codes
+                    self._target_langs_sync_time = now
+                    return codes
+            except Exception as e:
+                logger.warning(f"從 DeepL API 取得目標語言清單失敗，改用內建清單: {e}")
+
+        return FALLBACK_DEEPL_TARGET_LANGS
 
     def sync_usage(self, force: bool = False):
         """與 DeepL 官方伺服器同步目前帳單週期的使用量 (此 API 完全免費不扣字數)"""
@@ -174,6 +204,20 @@ class DeepLTranslator:
         except Exception as e:
             logger.error(f"查詢 DeepL 用量失敗: {e}")
             return f"❌ 查詢 DeepL 額度失敗: {str(e)}"
+
+    def validate_target_lang(self, raw_lang: str) -> Tuple[bool, str]:
+        """
+        驗證並標準化使用者輸入的 DeepL 目標語言標籤。
+        回傳: (是否有效, 標準化後的語言代碼)
+        """
+        if not raw_lang or not raw_lang.strip():
+            return False, ""
+        normalized = Config.normalize_target_lang(raw_lang)
+        supported = self.deepl.get_supported_target_langs()
+        # 允許標準化的代碼或相容別名 (如 EN / PT)
+        if normalized in supported or normalized in FALLBACK_DEEPL_TARGET_LANGS:
+            return True, normalized
+        return False, normalized
 
     @staticmethod
     def split_message(text: str, max_length: int = 4000) -> List[str]:
@@ -360,6 +404,20 @@ class TranslationManager:
             f"----------------------------------------\n\n"
             f"{google_status}"
         )
+
+    def validate_target_lang(self, raw_lang: str) -> Tuple[bool, str]:
+        """
+        驗證並標準化使用者輸入的 DeepL 目標語言標籤。
+        回傳: (是否有效, 標準化後的語言代碼)
+        """
+        if not raw_lang or not raw_lang.strip():
+            return False, ""
+        normalized = Config.normalize_target_lang(raw_lang)
+        supported = self.deepl.get_supported_target_langs()
+        # 允許標準化的代碼或相容別名 (如 EN / PT)
+        if normalized in supported or normalized in FALLBACK_DEEPL_TARGET_LANGS:
+            return True, normalized
+        return False, normalized
 
     @staticmethod
     def split_message(text: str, max_length: int = 4000) -> List[str]:
